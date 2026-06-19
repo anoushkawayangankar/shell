@@ -13,11 +13,14 @@ public class Main {
             } else if (input.startsWith("echo")) {
                 System.out.println(input.substring(5));
             }
-
+            else if (input.startsWith( "type echo")|| input.startsWith( "type exit")){
+                System.out.println(input.substring(5) + ": shell built-in command");
+            }
+                    
+            }
             else {
                 System.out.println(input + ": command not found");
             }
 
         }
     }
-}
