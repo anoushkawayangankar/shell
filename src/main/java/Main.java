@@ -13,6 +13,42 @@ public class Main {
                 || command.equals("cd");
     }
 
+    public static List<String> parseInput(String input) {
+        List<String> tokens = new ArrayList<>();
+        StringBuilder current = new StringBuilder();
+
+        boolean insideSingleQuote = false;
+        boolean tokenStarted = false;
+
+        for (int i = 0; i < input.length(); i++) {
+            char ch = input.charAt(i);
+
+            if (ch == '\'') {
+                insideSingleQuote = !insideSingleQuote;
+                tokenStarted = true;
+            }
+
+            else if (Character.isWhitespace(ch) && !insideSingleQuote) {
+                if (tokenStarted) {
+                    tokens.add(current.toString());
+                    current.setLength(0);
+                    tokenStarted = false;
+                }
+            }
+
+            else {
+                current.append(ch);
+                tokenStarted = true;
+            }
+        }
+
+        if (tokenStarted) {
+            tokens.add(current.toString());
+        }
+
+        return tokens;
+    }
+
     public static String findExecutable(String command) {
         String path = System.getenv("PATH");
 
@@ -33,23 +69,29 @@ public class Main {
         return null;
     }
 
-    public static void runExternalProgram(String command, String[] tokens, File currentDirectory) throws Exception {
-        String executablePath = findExecutable(command);
+    public static boolean canExecuteCommand(String command, File currentDirectory) {
+        if (command.contains("/")) {
+            File file = new File(command);
 
-        if (executablePath == null) {
+            if (!file.isAbsolute()) {
+                file = new File(currentDirectory, command);
+            }
+
+            return file.exists() && file.isFile() && file.canExecute();
+        }
+
+        return findExecutable(command) != null;
+    }
+
+    public static void runExternalProgram(List<String> tokens, File currentDirectory) throws Exception {
+        String command = tokens.get(0);
+
+        if (!canExecuteCommand(command, currentDirectory)) {
             System.out.println(command + ": command not found");
             return;
         }
 
-        List<String> commandWithArgs = new ArrayList<>();
-
-        commandWithArgs.add(command);
-
-        for (int i = 1; i < tokens.length; i++) {
-            commandWithArgs.add(tokens[i]);
-        }
-
-        ProcessBuilder processBuilder = new ProcessBuilder(commandWithArgs);
+        ProcessBuilder processBuilder = new ProcessBuilder(tokens);
 
         processBuilder.directory(currentDirectory);
 
@@ -58,6 +100,26 @@ public class Main {
 
         Process process = processBuilder.start();
         process.waitFor();
+    }
+
+    public static File resolveCdPath(String path, File currentDirectory) throws Exception {
+        String home = System.getenv("HOME");
+
+        if (path.equals("~")) {
+            return new File(home).getCanonicalFile();
+        }
+
+        if (path.startsWith("~/")) {
+            return new File(home + path.substring(1)).getCanonicalFile();
+        }
+
+        File newDirectory = new File(path);
+
+        if (!newDirectory.isAbsolute()) {
+            newDirectory = new File(currentDirectory, path);
+        }
+
+        return newDirectory.getCanonicalFile();
     }
 
     public static void main(String[] args) throws Exception {
@@ -74,29 +136,34 @@ public class Main {
                 continue;
             }
 
-            String[] tokens = input.trim().split("\\s+");
-            String command = tokens[0];
+            List<String> tokens = parseInput(input);
+
+            if (tokens.isEmpty()) {
+                continue;
+            }
+
+            String command = tokens.get(0);
 
             if (command.equals("exit")) {
                 break;
             }
 
             else if (command.equals("echo")) {
-                String message = "";
+                List<String> echoArgs = new ArrayList<>();
 
-                if (input.length() > 5) {
-                    message = input.substring(5);
+                for (int i = 1; i < tokens.size(); i++) {
+                    echoArgs.add(tokens.get(i));
                 }
 
-                System.out.println(message);
+                System.out.println(String.join(" ", echoArgs));
             }
 
             else if (command.equals("type")) {
-                if (tokens.length < 2) {
+                if (tokens.size() < 2) {
                     continue;
                 }
 
-                String argument = tokens[1];
+                String argument = tokens.get(1);
 
                 if (isBuiltin(argument)) {
                     System.out.println(argument + " is a shell builtin");
@@ -116,42 +183,25 @@ public class Main {
             }
 
             else if (command.equals("cd")) {
-                if (tokens.length < 2) {
-                    String home = System.getenv("HOME");
+                String path;
 
-                    if (home != null) {
-                        currentDirectory = new File(home).getCanonicalFile();
-                    }
-
-                    continue;
+                if (tokens.size() < 2) {
+                    path = "~";
+                } else {
+                    path = tokens.get(1);
                 }
 
-                String path = tokens[1];
-
-                File newDirectory;
-
-                if (path.equals("~")) {
-                    String home = System.getenv("HOME");
-                    newDirectory = new File(home);
-                }
-
-                else if (path.startsWith("/")) {
-                    newDirectory = new File(path);
-                }
-
-                else {
-                    newDirectory = new File(currentDirectory, path);
-                }
+                File newDirectory = resolveCdPath(path, currentDirectory);
 
                 if (newDirectory.exists() && newDirectory.isDirectory()) {
-                    currentDirectory = newDirectory.getCanonicalFile();
+                    currentDirectory = newDirectory;
                 } else {
                     System.out.println("cd: " + path + ": No such file or directory");
                 }
             }
 
             else {
-                runExternalProgram(command, tokens, currentDirectory);
+                runExternalProgram(tokens, currentDirectory);
             }
         }
 
