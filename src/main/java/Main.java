@@ -117,6 +117,12 @@ public class Main {
 
             else if (command.equals("cd")) {
                 if (tokens.length < 2) {
+                    String home = System.getenv("HOME");
+
+                    if (home != null) {
+                        currentDirectory = new File(home).getCanonicalFile();
+                    }
+
                     continue;
                 }
 
@@ -124,11 +130,16 @@ public class Main {
 
                 File newDirectory;
 
-                if (path.startsWith("/")) {
-                    // Absolute path
+                if (path.equals("~")) {
+                    String home = System.getenv("HOME");
+                    newDirectory = new File(home);
+                }
+
+                else if (path.startsWith("/")) {
                     newDirectory = new File(path);
-                } else {
-                    // Relative path
+                }
+
+                else {
                     newDirectory = new File(currentDirectory, path);
                 }
 
