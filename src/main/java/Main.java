@@ -12,15 +12,19 @@ public class Main {
                 break;
             } else if (input.startsWith("echo")) {
                 System.out.println(input.substring(5));
+            } else if (input.startsWith("type")) {
+                if(input.substring(5).equals("echo") || input.substring(5).equals("exit")) {
+
+                System.out.println(input.substring(5) + " is a builtin");
             }
-            else if (input.startsWith( "type echo")|| input.startsWith( "type exit")){
-                System.out.println(input.substring(5) + ": shell built-in command");
+            else {
+                System.out.println(input.substring(5) + ": not found");
             }
-                    
             }
             else {
                 System.out.println(input + ": command not found");
             }
-
         }
+
     }
+}
