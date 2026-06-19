@@ -1,5 +1,4 @@
 import java.io.File;
-import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Scanner;
@@ -10,7 +9,8 @@ public class Main {
         return command.equals("echo")
                 || command.equals("exit")
                 || command.equals("type")
-                || command.equals("pwd");
+                || command.equals("pwd")
+                || command.equals("cd");
     }
 
     public static String findExecutable(String command) {
@@ -33,7 +33,7 @@ public class Main {
         return null;
     }
 
-    public static void runExternalProgram(String command, String[] tokens) throws Exception {
+    public static void runExternalProgram(String command, String[] tokens, File currentDirectory) throws Exception {
         String executablePath = findExecutable(command);
 
         if (executablePath == null) {
@@ -51,6 +51,9 @@ public class Main {
 
         ProcessBuilder processBuilder = new ProcessBuilder(commandWithArgs);
 
+        // Run external programs from the shell's current directory
+        processBuilder.directory(currentDirectory);
+
         processBuilder.redirectOutput(ProcessBuilder.Redirect.INHERIT);
         processBuilder.redirectError(ProcessBuilder.Redirect.INHERIT);
 
@@ -60,6 +63,8 @@ public class Main {
 
     public static void main(String[] args) throws Exception {
         Scanner sc = new Scanner(System.in);
+
+        File currentDirectory = new File(System.getProperty("user.dir")).getAbsoluteFile();
 
         while (true) {
             System.out.print("$ ");
@@ -108,12 +113,26 @@ public class Main {
             }
 
             else if (command.equals("pwd")) {
-                String currentDirectory = Paths.get("").toAbsolutePath().normalize().toString();
-                System.out.println(currentDirectory);
+                System.out.println(currentDirectory.getAbsolutePath());
+            }
+
+            else if (command.equals("cd")) {
+                if (tokens.length < 2) {
+                    continue;
+                }
+
+                String path = tokens[1];
+                File newDirectory = new File(path);
+
+                if (newDirectory.exists() && newDirectory.isDirectory()) {
+                    currentDirectory = newDirectory.getCanonicalFile();
+                } else {
+                    System.out.println("cd: " + path + ": No such file or directory");
+                }
             }
 
             else {
-                runExternalProgram(command, tokens);
+                runExternalProgram(command, tokens, currentDirectory);
             }
         }
 
