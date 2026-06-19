@@ -15,7 +15,7 @@ public class Main {
             } else if (input.startsWith("type")) {
                 if(input.substring(5).equals("echo") || input.substring(5).equals("exit")) {
 
-                System.out.println(input.substring(5) + " is a shellbuiltin");
+                System.out.println(input.substring(5) + " is a shell builtin");
             }
             else {
                 System.out.println(input.substring(5) + ": not found");
