@@ -1,4 +1,5 @@
 import java.io.File;
+import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Scanner;
@@ -6,7 +7,10 @@ import java.util.Scanner;
 public class Main {
 
     public static boolean isBuiltin(String command) {
-        return command.equals("echo") || command.equals("exit") || command.equals("type");
+        return command.equals("echo")
+                || command.equals("exit")
+                || command.equals("type")
+                || command.equals("pwd");
     }
 
     public static String findExecutable(String command) {
@@ -39,7 +43,6 @@ public class Main {
 
         List<String> commandWithArgs = new ArrayList<>();
 
-        // Use the command name, not full path, so argv[0] stays correct
         commandWithArgs.add(command);
 
         for (int i = 1; i < tokens.length; i++) {
@@ -48,7 +51,6 @@ public class Main {
 
         ProcessBuilder processBuilder = new ProcessBuilder(commandWithArgs);
 
-        // Let the external program's output appear directly in the terminal
         processBuilder.redirectOutput(ProcessBuilder.Redirect.INHERIT);
         processBuilder.redirectError(ProcessBuilder.Redirect.INHERIT);
 
@@ -103,6 +105,11 @@ public class Main {
                         System.out.println(argument + ": not found");
                     }
                 }
+            }
+
+            else if (command.equals("pwd")) {
+                String currentDirectory = Paths.get("").toAbsolutePath().normalize().toString();
+                System.out.println(currentDirectory);
             }
 
             else {
