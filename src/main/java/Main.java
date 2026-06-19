@@ -51,7 +51,6 @@ public class Main {
 
         ProcessBuilder processBuilder = new ProcessBuilder(commandWithArgs);
 
-        // Run external programs from the shell's current directory
         processBuilder.directory(currentDirectory);
 
         processBuilder.redirectOutput(ProcessBuilder.Redirect.INHERIT);
@@ -64,7 +63,7 @@ public class Main {
     public static void main(String[] args) throws Exception {
         Scanner sc = new Scanner(System.in);
 
-        File currentDirectory = new File(System.getProperty("user.dir")).getAbsoluteFile();
+        File currentDirectory = new File(System.getProperty("user.dir")).getCanonicalFile();
 
         while (true) {
             System.out.print("$ ");
@@ -122,7 +121,16 @@ public class Main {
                 }
 
                 String path = tokens[1];
-                File newDirectory = new File(path);
+
+                File newDirectory;
+
+                if (path.startsWith("/")) {
+                    // Absolute path
+                    newDirectory = new File(path);
+                } else {
+                    // Relative path
+                    newDirectory = new File(currentDirectory, path);
+                }
 
                 if (newDirectory.exists() && newDirectory.isDirectory()) {
                     currentDirectory = newDirectory.getCanonicalFile();
