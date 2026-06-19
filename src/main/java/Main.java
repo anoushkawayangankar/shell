@@ -10,7 +10,7 @@ public class Main {
             String input = sc.nextLine();
             if (input.equals("exit")) {
                 break;
-            } else if (input.equals("echo")) {
+            } else if (input.startsWith("echo")) {
                 System.out.println(input.substring(5));
             }
 
