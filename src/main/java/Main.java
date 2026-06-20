@@ -6,6 +6,7 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -63,6 +64,9 @@ public class Main {
     static List<Job> jobs = new ArrayList<>();
     static boolean rawModeEnabled = false;
     static String originalTerminalConfig = null;
+
+    static String lastTabPrefix = "";
+    static int tabPressCount = 0;
 
     public static boolean isBuiltin(String command) {
         return command.equals("echo")
@@ -122,6 +126,9 @@ public class Main {
             char ch = (char) value;
 
             if (ch == '\n' || ch == '\r') {
+                lastTabPrefix = "";
+                tabPressCount = 0;
+
                 if (rawModeEnabled) {
                     System.out.println();
                     System.out.flush();
@@ -135,6 +142,9 @@ public class Main {
             }
 
             else if (ch == 127 || ch == '\b') {
+                lastTabPrefix = "";
+                tabPressCount = 0;
+
                 if (input.length() > 0) {
                     input.deleteCharAt(input.length() - 1);
 
@@ -146,6 +156,9 @@ public class Main {
             }
 
             else {
+                lastTabPrefix = "";
+                tabPressCount = 0;
+
                 input.append(ch);
 
                 if (rawModeEnabled) {
@@ -202,6 +215,7 @@ public class Main {
             }
         }
 
+        Collections.sort(matches);
         return matches;
     }
 
@@ -216,17 +230,54 @@ public class Main {
 
         List<String> matches = getAutocompleteMatches(current);
 
+        if (matches.size() == 0) {
+            lastTabPrefix = "";
+            tabPressCount = 0;
+
+            System.out.print('\u0007');
+            System.out.flush();
+            return;
+        }
+
         if (matches.size() == 1) {
+            lastTabPrefix = "";
+            tabPressCount = 0;
+
             String match = matches.get(0);
             String suffix = match.substring(current.length()) + " ";
 
             input.append(suffix);
             System.out.print(suffix);
             System.out.flush();
+            return;
+        }
+
+        if (current.equals(lastTabPrefix)) {
+            tabPressCount++;
         } else {
+            lastTabPrefix = current;
+            tabPressCount = 1;
+        }
+
+        if (tabPressCount == 1) {
             System.out.print('\u0007');
             System.out.flush();
+            return;
         }
+
+        System.out.println();
+
+        for (int i = 0; i < matches.size(); i++) {
+            if (i > 0) {
+                System.out.print("  ");
+            }
+            System.out.print(matches.get(i));
+        }
+
+        System.out.println();
+        System.out.print("$ ");
+        System.out.print(input.toString());
+        System.out.flush();
     }
 
     public static int getNextJobNumber() {
