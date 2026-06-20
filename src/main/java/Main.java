@@ -415,50 +415,56 @@ public class Main {
         }
     }
 
-    public static void printJobs(File stdoutRedirectFile, boolean stdoutAppend) throws Exception {
-        List<Job> visibleJobs = new ArrayList<>();
-
-        for (Job job : jobs) {
-            visibleJobs.add(job);
+    public static String getJobMarker(int index, int size) {
+        if (index == size - 1) {
+            return "+";
         }
 
-        int mostRecentIndex = visibleJobs.size() - 1;
-        int secondMostRecentIndex = visibleJobs.size() - 2;
+        if (index == size - 2) {
+            return "-";
+        }
 
+        return " ";
+    }
+
+    public static void reapCompletedJobs(File stdoutRedirectFile, boolean stdoutAppend) throws Exception {
         List<Job> remainingJobs = new ArrayList<>();
 
-        for (int i = 0; i < visibleJobs.size(); i++) {
-            Job job = visibleJobs.get(i);
+        int size = jobs.size();
 
-            String marker = " ";
+        for (int i = 0; i < jobs.size(); i++) {
+            Job job = jobs.get(i);
 
-            if (i == mostRecentIndex) {
-                marker = "+";
-            } else if (i == secondMostRecentIndex) {
-                marker = "-";
-            }
-
-            boolean running = job.process.isAlive();
-
-            String status;
-            String displayCommand;
-
-            if (running) {
-                status = "Running";
-                displayCommand = job.commandString + " &";
+            if (job.process.isAlive()) {
                 remainingJobs.add(job);
             } else {
-                status = "Done";
-                displayCommand = job.commandString;
+                String marker = getJobMarker(i, size);
+                String paddedStatus = String.format("%-24s", "Done");
+
+                String line = "[" + job.jobNumber + "]" + marker + "  " + paddedStatus + job.commandString;
+
+                printStdout(line, stdoutRedirectFile, stdoutAppend);
             }
-
-            String paddedStatus = String.format("%-24s", status);
-            String line = "[" + job.jobNumber + "]" + marker + "  " + paddedStatus + displayCommand;
-
-            printStdout(line, stdoutRedirectFile, stdoutAppend);
         }
 
         jobs = remainingJobs;
+    }
+
+    public static void printJobs(File stdoutRedirectFile, boolean stdoutAppend) throws Exception {
+        reapCompletedJobs(stdoutRedirectFile, stdoutAppend);
+
+        int size = jobs.size();
+
+        for (int i = 0; i < jobs.size(); i++) {
+            Job job = jobs.get(i);
+
+            String marker = getJobMarker(i, size);
+            String paddedStatus = String.format("%-24s", "Running");
+
+            String line = "[" + job.jobNumber + "]" + marker + "  " + paddedStatus + job.commandString + " &";
+
+            printStdout(line, stdoutRedirectFile, stdoutAppend);
+        }
     }
 
     public static File resolveCdPath(String path, File currentDirectory) throws Exception {
@@ -487,6 +493,8 @@ public class Main {
         File currentDirectory = new File(System.getProperty("user.dir")).getCanonicalFile();
 
         while (true) {
+            reapCompletedJobs(null, false);
+
             System.out.print("$ ");
 
             String input = sc.nextLine();
