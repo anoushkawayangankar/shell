@@ -2,8 +2,10 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.io.FileWriter;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Scanner;
+import java.util.concurrent.TimeUnit;
 
 public class Main {
 
@@ -202,6 +204,17 @@ public class Main {
                     tokens.add(new Token("&", false));
                 }
 
+                else if (ch == '|') {
+                    if (tokenStarted) {
+                        tokens.add(new Token(current.toString(), tokenQuoted));
+                        current.setLength(0);
+                        tokenStarted = false;
+                        tokenQuoted = false;
+                    }
+
+                    tokens.add(new Token("|", false));
+                }
+
                 else {
                     current.append(ch);
                     tokenStarted = true;
@@ -369,6 +382,101 @@ public class Main {
         }
 
         return findExecutable(command) != null;
+    }
+
+    public static int findPipeIndex(List<String> tokens) {
+        for (int i = 0; i < tokens.size(); i++) {
+            if (tokens.get(i).equals("|")) {
+                return i;
+            }
+        }
+
+        return -1;
+    }
+
+    public static void runPipeline(
+            List<String> tokens,
+            File currentDirectory,
+            File stdoutRedirectFile,
+            File stderrRedirectFile,
+            boolean stdoutAppend,
+            boolean stderrAppend,
+            boolean background
+    ) throws Exception {
+        int pipeIndex = findPipeIndex(tokens);
+
+        if (pipeIndex <= 0 || pipeIndex >= tokens.size() - 1) {
+            return;
+        }
+
+        List<String> leftCommand = new ArrayList<>(tokens.subList(0, pipeIndex));
+        List<String> rightCommand = new ArrayList<>(tokens.subList(pipeIndex + 1, tokens.size()));
+
+        if (!canExecuteCommand(leftCommand.get(0), currentDirectory)) {
+            printStderr(leftCommand.get(0) + ": command not found", stderrRedirectFile, stderrAppend);
+            return;
+        }
+
+        if (!canExecuteCommand(rightCommand.get(0), currentDirectory)) {
+            printStderr(rightCommand.get(0) + ": command not found", stderrRedirectFile, stderrAppend);
+            return;
+        }
+
+        ProcessBuilder firstBuilder = new ProcessBuilder(leftCommand);
+        ProcessBuilder secondBuilder = new ProcessBuilder(rightCommand);
+
+        firstBuilder.directory(currentDirectory);
+        secondBuilder.directory(currentDirectory);
+
+        if (stderrRedirectFile != null) {
+            if (stderrAppend) {
+                firstBuilder.redirectError(ProcessBuilder.Redirect.appendTo(stderrRedirectFile));
+                secondBuilder.redirectError(ProcessBuilder.Redirect.appendTo(stderrRedirectFile));
+            } else {
+                firstBuilder.redirectError(stderrRedirectFile);
+                secondBuilder.redirectError(stderrRedirectFile);
+            }
+        } else {
+            firstBuilder.redirectError(ProcessBuilder.Redirect.INHERIT);
+            secondBuilder.redirectError(ProcessBuilder.Redirect.INHERIT);
+        }
+
+        if (stdoutRedirectFile != null) {
+            if (stdoutAppend) {
+                secondBuilder.redirectOutput(ProcessBuilder.Redirect.appendTo(stdoutRedirectFile));
+            } else {
+                secondBuilder.redirectOutput(stdoutRedirectFile);
+            }
+        } else {
+            secondBuilder.redirectOutput(ProcessBuilder.Redirect.INHERIT);
+        }
+
+        List<ProcessBuilder> builders = Arrays.asList(firstBuilder, secondBuilder);
+        List<Process> processes = ProcessBuilder.startPipeline(builders);
+
+        Process firstProcess = processes.get(0);
+        Process secondProcess = processes.get(1);
+
+        if (background) {
+            int jobNumber = getNextJobNumber();
+            String commandString = String.join(" ", tokens);
+
+            jobs.add(new Job(jobNumber, secondProcess, commandString));
+
+            System.out.println("[" + jobNumber + "] " + secondProcess.pid());
+        } else {
+            secondProcess.waitFor();
+
+            if (firstProcess.isAlive()) {
+                firstProcess.destroy();
+
+                if (!firstProcess.waitFor(200, TimeUnit.MILLISECONDS)) {
+                    firstProcess.destroyForcibly();
+                }
+            } else {
+                firstProcess.waitFor();
+            }
+        }
     }
 
     public static void runExternalProgram(
@@ -611,15 +719,27 @@ public class Main {
             }
 
             else {
-                runExternalProgram(
-                        tokens,
-                        currentDirectory,
-                        stdoutRedirectFile,
-                        stderrRedirectFile,
-                        stdoutAppend,
-                        stderrAppend,
-                        background
-                );
+                if (findPipeIndex(tokens) != -1) {
+                    runPipeline(
+                            tokens,
+                            currentDirectory,
+                            stdoutRedirectFile,
+                            stderrRedirectFile,
+                            stdoutAppend,
+                            stderrAppend,
+                            background
+                    );
+                } else {
+                    runExternalProgram(
+                            tokens,
+                            currentDirectory,
+                            stdoutRedirectFile,
+                            stderrRedirectFile,
+                            stdoutAppend,
+                            stderrAppend,
+                            background
+                    );
+                }
             }
         }
 
