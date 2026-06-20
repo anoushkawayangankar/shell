@@ -6,7 +6,6 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
 import java.util.Scanner;
 import java.util.concurrent.TimeUnit;
@@ -499,13 +498,10 @@ public class Main {
         }
 
         else if (command.equals("jobs")) {
-            ByteArrayOutputStream temp = new ByteArrayOutputStream();
-            printJobsToStream(temp);
-            out.write(temp.toByteArray());
+            printJobsToStream(out);
         }
 
         else if (command.equals("cd")) {
-            // In a pipeline, cd should not affect the parent shell directory.
             if (tokens.size() >= 2) {
                 File newDirectory = resolveCdPath(tokens.get(1), currentDirectory);
 
@@ -926,6 +922,19 @@ public class Main {
             prepareRedirectFile(stdoutRedirectFile, stdoutAppend);
             prepareRedirectFile(stderrRedirectFile, stderrAppend);
 
+            if (findPipeIndex(tokens) != -1) {
+                runPipeline(
+                        tokens,
+                        currentDirectory,
+                        stdoutRedirectFile,
+                        stderrRedirectFile,
+                        stdoutAppend,
+                        stderrAppend,
+                        background
+                );
+                continue;
+            }
+
             String command = tokens.get(0);
 
             if (command.equals("exit")) {
@@ -993,27 +1002,15 @@ public class Main {
             }
 
             else {
-                if (findPipeIndex(tokens) != -1) {
-                    runPipeline(
-                            tokens,
-                            currentDirectory,
-                            stdoutRedirectFile,
-                            stderrRedirectFile,
-                            stdoutAppend,
-                            stderrAppend,
-                            background
-                    );
-                } else {
-                    runExternalProgram(
-                            tokens,
-                            currentDirectory,
-                            stdoutRedirectFile,
-                            stderrRedirectFile,
-                            stdoutAppend,
-                            stderrAppend,
-                            background
-                    );
-                }
+                runExternalProgram(
+                        tokens,
+                        currentDirectory,
+                        stdoutRedirectFile,
+                        stderrRedirectFile,
+                        stdoutAppend,
+                        stderrAppend,
+                        background
+                );
             }
         }
 
