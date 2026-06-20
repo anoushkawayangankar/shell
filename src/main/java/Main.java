@@ -34,6 +34,17 @@ public class Main {
                 tokenStarted = true;
             }
 
+            else if (ch == '\\' && !insideSingleQuote && !insideDoubleQuote) {
+                if (i + 1 < input.length()) {
+                    current.append(input.charAt(i + 1));
+                    tokenStarted = true;
+                    i++;
+                } else {
+                    current.append(ch);
+                    tokenStarted = true;
+                }
+            }
+
             else if (Character.isWhitespace(ch) && !insideSingleQuote && !insideDoubleQuote) {
                 if (tokenStarted) {
                     tokens.add(current.toString());
