@@ -24,38 +24,78 @@ public class Main {
         for (int i = 0; i < input.length(); i++) {
             char ch = input.charAt(i);
 
-            if (ch == '\'' && !insideDoubleQuote) {
-                insideSingleQuote = !insideSingleQuote;
-                tokenStarted = true;
-            }
-
-            else if (ch == '"' && !insideSingleQuote) {
-                insideDoubleQuote = !insideDoubleQuote;
-                tokenStarted = true;
-            }
-
-            else if (ch == '\\' && !insideSingleQuote && !insideDoubleQuote) {
-                if (i + 1 < input.length()) {
-                    current.append(input.charAt(i + 1));
-                    tokenStarted = true;
-                    i++;
+            if (insideSingleQuote) {
+                if (ch == '\'') {
+                    insideSingleQuote = false;
                 } else {
+                    current.append(ch);
+                }
+                tokenStarted = true;
+            }
+
+            else if (insideDoubleQuote) {
+                if (ch == '"') {
+                    insideDoubleQuote = false;
+                    tokenStarted = true;
+                }
+
+                else if (ch == '\\') {
+                    if (i + 1 < input.length()) {
+                        char next = input.charAt(i + 1);
+
+                        if (next == '"' || next == '\\') {
+                            current.append(next);
+                            i++;
+                        } else {
+                            current.append(ch);
+                        }
+                    } else {
+                        current.append(ch);
+                    }
+
+                    tokenStarted = true;
+                }
+
+                else {
                     current.append(ch);
                     tokenStarted = true;
                 }
             }
 
-            else if (Character.isWhitespace(ch) && !insideSingleQuote && !insideDoubleQuote) {
-                if (tokenStarted) {
-                    tokens.add(current.toString());
-                    current.setLength(0);
-                    tokenStarted = false;
-                }
-            }
-
             else {
-                current.append(ch);
-                tokenStarted = true;
+                if (ch == '\'') {
+                    insideSingleQuote = true;
+                    tokenStarted = true;
+                }
+
+                else if (ch == '"') {
+                    insideDoubleQuote = true;
+                    tokenStarted = true;
+                }
+
+                else if (ch == '\\') {
+                    if (i + 1 < input.length()) {
+                        current.append(input.charAt(i + 1));
+                        i++;
+                    } else {
+                        current.append(ch);
+                    }
+
+                    tokenStarted = true;
+                }
+
+                else if (Character.isWhitespace(ch)) {
+                    if (tokenStarted) {
+                        tokens.add(current.toString());
+                        current.setLength(0);
+                        tokenStarted = false;
+                    }
+                }
+
+                else {
+                    current.append(ch);
+                    tokenStarted = true;
+                }
             }
         }
 
