@@ -416,15 +416,34 @@ public class Main {
     }
 
     public static void printJobs(File stdoutRedirectFile, boolean stdoutAppend) throws Exception {
+        List<Job> runningJobs = new ArrayList<>();
+
         for (Job job : jobs) {
             if (job.process.isAlive()) {
-                String status = "Running";
-                String paddedStatus = String.format("%-24s", status);
-
-                String line = "[" + job.jobNumber + "]+  " + paddedStatus + job.commandString;
-
-                printStdout(line, stdoutRedirectFile, stdoutAppend);
+                runningJobs.add(job);
             }
+        }
+
+        int mostRecentIndex = runningJobs.size() - 1;
+        int secondMostRecentIndex = runningJobs.size() - 2;
+
+        for (int i = 0; i < runningJobs.size(); i++) {
+            Job job = runningJobs.get(i);
+
+            String marker = " ";
+
+            if (i == mostRecentIndex) {
+                marker = "+";
+            } else if (i == secondMostRecentIndex) {
+                marker = "-";
+            }
+
+            String status = "Running";
+            String paddedStatus = String.format("%-24s", status);
+
+            String line = "[" + job.jobNumber + "]" + marker + "  " + paddedStatus + job.commandString;
+
+            printStdout(line, stdoutRedirectFile, stdoutAppend);
         }
     }
 
