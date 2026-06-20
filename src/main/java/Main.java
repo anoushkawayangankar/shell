@@ -6,7 +6,9 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.TimeUnit;
 
 public class Main {
@@ -154,21 +156,65 @@ public class Main {
         }
     }
 
+    public static List<String> getAutocompleteMatches(String prefix) {
+        List<String> matches = new ArrayList<>();
+        Set<String> seen = new HashSet<>();
+
+        String[] builtinCompletions = {"echo", "exit"};
+
+        for (String builtin : builtinCompletions) {
+            if (builtin.startsWith(prefix) && !seen.contains(builtin)) {
+                matches.add(builtin);
+                seen.add(builtin);
+            }
+        }
+
+        String path = System.getenv("PATH");
+
+        if (path != null) {
+            String[] directories = path.split(File.pathSeparator);
+
+            for (String directory : directories) {
+                File dir = new File(directory);
+
+                if (!dir.exists() || !dir.isDirectory()) {
+                    continue;
+                }
+
+                File[] files = dir.listFiles();
+
+                if (files == null) {
+                    continue;
+                }
+
+                for (File file : files) {
+                    String name = file.getName();
+
+                    if (name.startsWith(prefix)
+                            && file.isFile()
+                            && file.canExecute()
+                            && !seen.contains(name)) {
+
+                        matches.add(name);
+                        seen.add(name);
+                    }
+                }
+            }
+        }
+
+        return matches;
+    }
+
     public static void handleAutocomplete(StringBuilder input) {
         String current = input.toString();
 
         if (current.contains(" ")) {
+            System.out.print('\u0007');
+            System.out.flush();
             return;
         }
 
-        String[] completions = {"echo", "exit"};
-        List<String> matches = new ArrayList<>();
-
-        for (String command : completions) {
-            if (command.startsWith(current)) {
-                matches.add(command);
-            }
-        }
+        List<String> matches = getAutocompleteMatches(current);
 
         if (matches.size() == 1) {
             String match = matches.get(0);
