@@ -18,17 +18,23 @@ public class Main {
         StringBuilder current = new StringBuilder();
 
         boolean insideSingleQuote = false;
+        boolean insideDoubleQuote = false;
         boolean tokenStarted = false;
 
         for (int i = 0; i < input.length(); i++) {
             char ch = input.charAt(i);
 
-            if (ch == '\'') {
+            if (ch == '\'' && !insideDoubleQuote) {
                 insideSingleQuote = !insideSingleQuote;
                 tokenStarted = true;
             }
 
-            else if (Character.isWhitespace(ch) && !insideSingleQuote) {
+            else if (ch == '"' && !insideSingleQuote) {
+                insideDoubleQuote = !insideDoubleQuote;
+                tokenStarted = true;
+            }
+
+            else if (Character.isWhitespace(ch) && !insideSingleQuote && !insideDoubleQuote) {
                 if (tokenStarted) {
                     tokens.add(current.toString());
                     current.setLength(0);
