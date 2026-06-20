@@ -225,6 +225,33 @@ public class Main {
         return matches;
     }
 
+    public static String longestCommonPrefix(List<String> words) {
+        if (words.isEmpty()) {
+            return "";
+        }
+
+        String prefix = words.get(0);
+
+        for (int i = 1; i < words.size(); i++) {
+            String word = words.get(i);
+            int j = 0;
+
+            while (j < prefix.length()
+                    && j < word.length()
+                    && prefix.charAt(j) == word.charAt(j)) {
+                j++;
+            }
+
+            prefix = prefix.substring(0, j);
+
+            if (prefix.isEmpty()) {
+                break;
+            }
+        }
+
+        return prefix;
+    }
+
     public static void handleAutocomplete(StringBuilder input) {
         String current = input.toString();
 
@@ -247,6 +274,20 @@ public class Main {
         if (matches.size() == 1) {
             String match = matches.get(0);
             String suffix = match.substring(current.length()) + " ";
+
+            input.append(suffix);
+            System.out.print(suffix);
+            System.out.flush();
+
+            waitingForSecondTab = false;
+            lastCompletionPrefix = "";
+            return;
+        }
+
+        String lcp = longestCommonPrefix(matches);
+
+        if (lcp.length() > current.length()) {
+            String suffix = lcp.substring(current.length());
 
             input.append(suffix);
             System.out.print(suffix);
