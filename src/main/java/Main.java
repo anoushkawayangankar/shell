@@ -44,7 +44,8 @@ public class Main {
                 || command.equals("exit")
                 || command.equals("type")
                 || command.equals("pwd")
-                || command.equals("cd");
+                || command.equals("cd")
+                || command.equals("jobs");
     }
 
     public static List<Token> parseInput(String input) {
@@ -466,6 +467,11 @@ public class Main {
                             stderrAppend
                     );
                 }
+            }
+
+            else if (command.equals("jobs")) {
+                // Empty implementation for this stage.
+                // When there are no background jobs, jobs should print nothing.
             }
 
             else {
