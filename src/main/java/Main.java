@@ -54,7 +54,6 @@ public class Main {
         }
     }
 
-    static int nextJobNumber = 1;
     static List<Job> jobs = new ArrayList<>();
 
     public static boolean isBuiltin(String command) {
@@ -64,6 +63,18 @@ public class Main {
                 || command.equals("pwd")
                 || command.equals("cd")
                 || command.equals("jobs");
+    }
+
+    public static int getNextJobNumber() {
+        int maxJobNumber = 0;
+
+        for (Job job : jobs) {
+            if (job.jobNumber > maxJobNumber) {
+                maxJobNumber = job.jobNumber;
+            }
+        }
+
+        return maxJobNumber + 1;
     }
 
     public static List<Token> parseInput(String input) {
@@ -402,8 +413,7 @@ public class Main {
         Process process = processBuilder.start();
 
         if (background) {
-            int jobNumber = nextJobNumber;
-            nextJobNumber++;
+            int jobNumber = getNextJobNumber();
 
             String commandString = String.join(" ", tokens);
 
