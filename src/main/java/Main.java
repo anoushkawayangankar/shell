@@ -20,10 +20,12 @@ public class Main {
     static class ParsedLine {
         List<String> tokens;
         File stdoutRedirectFile;
+        File stderrRedirectFile;
 
-        ParsedLine(List<String> tokens, File stdoutRedirectFile) {
+        ParsedLine(List<String> tokens, File stdoutRedirectFile, File stderrRedirectFile) {
             this.tokens = tokens;
             this.stdoutRedirectFile = stdoutRedirectFile;
+            this.stderrRedirectFile = stderrRedirectFile;
         }
     }
 
@@ -61,8 +63,6 @@ public class Main {
             else if (insideDoubleQuote) {
                 if (ch == '"') {
                     insideDoubleQuote = false;
-                    tokenStarted = true;
-                    tokenQuoted = true;
                 }
 
                 else if (ch == '\\') {
@@ -78,16 +78,14 @@ public class Main {
                     } else {
                         current.append(ch);
                     }
-
-                    tokenStarted = true;
-                    tokenQuoted = true;
                 }
 
                 else {
                     current.append(ch);
-                    tokenStarted = true;
-                    tokenQuoted = true;
                 }
+
+                tokenStarted = true;
+                tokenQuoted = true;
             }
 
             else {
@@ -123,6 +121,22 @@ public class Main {
                     }
                 }
 
+                else if ((ch == '1' || ch == '2') && i + 1 < input.length() && input.charAt(i + 1) == '>' && !tokenStarted) {
+                    tokens.add(new Token(ch + ">", false));
+                    i++;
+                }
+
+                else if (ch == '>') {
+                    if (tokenStarted) {
+                        tokens.add(new Token(current.toString(), tokenQuoted));
+                        current.setLength(0);
+                        tokenStarted = false;
+                        tokenQuoted = false;
+                    }
+
+                    tokens.add(new Token(">", false));
+                }
+
                 else {
                     current.append(ch);
                     tokenStarted = true;
@@ -149,7 +163,9 @@ public class Main {
 
     public static ParsedLine handleRedirection(List<Token> parsedTokens, File currentDirectory) throws Exception {
         List<String> commandTokens = new ArrayList<>();
+
         File stdoutRedirectFile = null;
+        File stderrRedirectFile = null;
 
         for (int i = 0; i < parsedTokens.size(); i++) {
             Token token = parsedTokens.get(i);
@@ -162,14 +178,11 @@ public class Main {
                 }
             }
 
-            else if (!token.quoted && text.startsWith("1>") && text.length() > 2) {
-                String fileName = text.substring(2);
-                stdoutRedirectFile = resolveFilePath(fileName, currentDirectory);
-            }
-
-            else if (!token.quoted && text.startsWith(">") && text.length() > 1) {
-                String fileName = text.substring(1);
-                stdoutRedirectFile = resolveFilePath(fileName, currentDirectory);
+            else if (!token.quoted && text.equals("2>")) {
+                if (i + 1 < parsedTokens.size()) {
+                    stderrRedirectFile = resolveFilePath(parsedTokens.get(i + 1).text, currentDirectory);
+                    i++;
+                }
             }
 
             else {
@@ -177,7 +190,7 @@ public class Main {
             }
         }
 
-        return new ParsedLine(commandTokens, stdoutRedirectFile);
+        return new ParsedLine(commandTokens, stdoutRedirectFile, stderrRedirectFile);
     }
 
     public static void createOrClearFile(File file) throws Exception {
@@ -191,6 +204,17 @@ public class Main {
             System.out.println(text);
         } else {
             FileWriter writer = new FileWriter(stdoutRedirectFile, false);
+            writer.write(text);
+            writer.write(System.lineSeparator());
+            writer.close();
+        }
+    }
+
+    public static void printStderr(String text, File stderrRedirectFile) throws Exception {
+        if (stderrRedirectFile == null) {
+            System.err.println(text);
+        } else {
+            FileWriter writer = new FileWriter(stderrRedirectFile, false);
             writer.write(text);
             writer.write(System.lineSeparator());
             writer.close();
@@ -234,12 +258,13 @@ public class Main {
     public static void runExternalProgram(
             List<String> tokens,
             File currentDirectory,
-            File stdoutRedirectFile
+            File stdoutRedirectFile,
+            File stderrRedirectFile
     ) throws Exception {
         String command = tokens.get(0);
 
         if (!canExecuteCommand(command, currentDirectory)) {
-            System.err.println(command + ": command not found");
+            printStderr(command + ": command not found", stderrRedirectFile);
             return;
         }
 
@@ -252,7 +277,11 @@ public class Main {
             processBuilder.redirectOutput(ProcessBuilder.Redirect.INHERIT);
         }
 
-        processBuilder.redirectError(ProcessBuilder.Redirect.INHERIT);
+        if (stderrRedirectFile != null) {
+            processBuilder.redirectError(stderrRedirectFile);
+        } else {
+            processBuilder.redirectError(ProcessBuilder.Redirect.INHERIT);
+        }
 
         Process process = processBuilder.start();
         process.waitFor();
@@ -297,12 +326,14 @@ public class Main {
 
             List<String> tokens = parsedLine.tokens;
             File stdoutRedirectFile = parsedLine.stdoutRedirectFile;
+            File stderrRedirectFile = parsedLine.stderrRedirectFile;
 
             if (tokens.isEmpty()) {
                 continue;
             }
 
             createOrClearFile(stdoutRedirectFile);
+            createOrClearFile(stderrRedirectFile);
 
             String command = tokens.get(0);
 
@@ -335,7 +366,7 @@ public class Main {
                     if (executablePath != null) {
                         printStdout(argument + " is " + executablePath, stdoutRedirectFile);
                     } else {
-                        System.err.println(argument + ": not found");
+                        printStdout(argument + ": not found", stdoutRedirectFile);
                     }
                 }
             }
@@ -358,12 +389,12 @@ public class Main {
                 if (newDirectory.exists() && newDirectory.isDirectory()) {
                     currentDirectory = newDirectory;
                 } else {
-                    System.err.println("cd: " + path + ": No such file or directory");
+                    printStderr("cd: " + path + ": No such file or directory", stderrRedirectFile);
                 }
             }
 
             else {
-                runExternalProgram(tokens, currentDirectory, stdoutRedirectFile);
+                runExternalProgram(tokens, currentDirectory, stdoutRedirectFile, stderrRedirectFile);
             }
         }
 
