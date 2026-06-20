@@ -22,12 +22,20 @@ public class Main {
         File stdoutRedirectFile;
         File stderrRedirectFile;
         boolean stdoutAppend;
+        boolean stderrAppend;
 
-        ParsedLine(List<String> tokens, File stdoutRedirectFile, File stderrRedirectFile, boolean stdoutAppend) {
+        ParsedLine(
+                List<String> tokens,
+                File stdoutRedirectFile,
+                File stderrRedirectFile,
+                boolean stdoutAppend,
+                boolean stderrAppend
+        ) {
             this.tokens = tokens;
             this.stdoutRedirectFile = stdoutRedirectFile;
             this.stderrRedirectFile = stderrRedirectFile;
             this.stdoutAppend = stdoutAppend;
+            this.stderrAppend = stderrAppend;
         }
     }
 
@@ -182,7 +190,9 @@ public class Main {
 
         File stdoutRedirectFile = null;
         File stderrRedirectFile = null;
+
         boolean stdoutAppend = false;
+        boolean stderrAppend = false;
 
         for (int i = 0; i < parsedTokens.size(); i++) {
             Token token = parsedTokens.get(i);
@@ -207,6 +217,15 @@ public class Main {
             else if (!token.quoted && text.equals("2>")) {
                 if (i + 1 < parsedTokens.size()) {
                     stderrRedirectFile = resolveFilePath(parsedTokens.get(i + 1).text, currentDirectory);
+                    stderrAppend = false;
+                    i++;
+                }
+            }
+
+            else if (!token.quoted && text.equals("2>>")) {
+                if (i + 1 < parsedTokens.size()) {
+                    stderrRedirectFile = resolveFilePath(parsedTokens.get(i + 1).text, currentDirectory);
+                    stderrAppend = true;
                     i++;
                 }
             }
@@ -216,7 +235,13 @@ public class Main {
             }
         }
 
-        return new ParsedLine(commandTokens, stdoutRedirectFile, stderrRedirectFile, stdoutAppend);
+        return new ParsedLine(
+                commandTokens,
+                stdoutRedirectFile,
+                stderrRedirectFile,
+                stdoutAppend,
+                stderrAppend
+        );
     }
 
     public static void prepareRedirectFile(File file, boolean append) throws Exception {
@@ -242,11 +267,11 @@ public class Main {
         }
     }
 
-    public static void printStderr(String text, File stderrRedirectFile) throws Exception {
+    public static void printStderr(String text, File stderrRedirectFile, boolean stderrAppend) throws Exception {
         if (stderrRedirectFile == null) {
             System.err.println(text);
         } else {
-            FileWriter writer = new FileWriter(stderrRedirectFile, false);
+            FileWriter writer = new FileWriter(stderrRedirectFile, stderrAppend);
             writer.write(text);
             writer.write(System.lineSeparator());
             writer.close();
@@ -292,12 +317,13 @@ public class Main {
             File currentDirectory,
             File stdoutRedirectFile,
             File stderrRedirectFile,
-            boolean stdoutAppend
+            boolean stdoutAppend,
+            boolean stderrAppend
     ) throws Exception {
         String command = tokens.get(0);
 
         if (!canExecuteCommand(command, currentDirectory)) {
-            printStderr(command + ": command not found", stderrRedirectFile);
+            printStderr(command + ": command not found", stderrRedirectFile, stderrAppend);
             return;
         }
 
@@ -315,7 +341,11 @@ public class Main {
         }
 
         if (stderrRedirectFile != null) {
-            processBuilder.redirectError(stderrRedirectFile);
+            if (stderrAppend) {
+                processBuilder.redirectError(ProcessBuilder.Redirect.appendTo(stderrRedirectFile));
+            } else {
+                processBuilder.redirectError(stderrRedirectFile);
+            }
         } else {
             processBuilder.redirectError(ProcessBuilder.Redirect.INHERIT);
         }
@@ -362,16 +392,19 @@ public class Main {
             ParsedLine parsedLine = handleRedirection(parsedTokens, currentDirectory);
 
             List<String> tokens = parsedLine.tokens;
+
             File stdoutRedirectFile = parsedLine.stdoutRedirectFile;
             File stderrRedirectFile = parsedLine.stderrRedirectFile;
+
             boolean stdoutAppend = parsedLine.stdoutAppend;
+            boolean stderrAppend = parsedLine.stderrAppend;
 
             if (tokens.isEmpty()) {
                 continue;
             }
 
             prepareRedirectFile(stdoutRedirectFile, stdoutAppend);
-            prepareRedirectFile(stderrRedirectFile, false);
+            prepareRedirectFile(stderrRedirectFile, stderrAppend);
 
             String command = tokens.get(0);
 
@@ -427,12 +460,23 @@ public class Main {
                 if (newDirectory.exists() && newDirectory.isDirectory()) {
                     currentDirectory = newDirectory;
                 } else {
-                    printStderr("cd: " + path + ": No such file or directory", stderrRedirectFile);
+                    printStderr(
+                            "cd: " + path + ": No such file or directory",
+                            stderrRedirectFile,
+                            stderrAppend
+                    );
                 }
             }
 
             else {
-                runExternalProgram(tokens, currentDirectory, stdoutRedirectFile, stderrRedirectFile, stdoutAppend);
+                runExternalProgram(
+                        tokens,
+                        currentDirectory,
+                        stdoutRedirectFile,
+                        stderrRedirectFile,
+                        stdoutAppend,
+                        stderrAppend
+                );
             }
         }
 
