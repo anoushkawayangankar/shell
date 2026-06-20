@@ -170,6 +170,11 @@ public class Main {
         }
     }
 
+    public static void ringBell() {
+        System.out.print('\u0007');
+        System.out.flush();
+    }
+
     public static List<String> getAutocompleteMatches(String prefix) {
         List<String> matches = new ArrayList<>();
         Set<String> seen = new HashSet<>();
@@ -220,11 +225,6 @@ public class Main {
         return matches;
     }
 
-    public static void ringBell() {
-        System.out.print('\u0007');
-        System.out.flush();
-    }
-
     public static void handleAutocomplete(StringBuilder input) {
         String current = input.toString();
 
@@ -264,10 +264,8 @@ public class Main {
             return;
         }
 
-        String line = String.join("  ", matches);
-
         System.out.print("\r\n");
-        System.out.print(line);
+        System.out.print(String.join("  ", matches));
         System.out.print("\r\n");
         System.out.print("$ ");
         System.out.print(input.toString());
@@ -1011,20 +1009,32 @@ public class Main {
         return "[" + job.jobNumber + "]" + marker + "  " + paddedStatus + command;
     }
 
+    public static boolean hasProcessExited(Process process) throws Exception {
+        if (process.isAlive()) {
+            process.waitFor(100, TimeUnit.MILLISECONDS);
+        }
+
+        return !process.isAlive();
+    }
+
     public static void printJobsToStream(OutputStream out) throws Exception {
+        List<Job> remainingJobs = new ArrayList<>();
         int size = jobs.size();
 
         for (int i = 0; i < jobs.size(); i++) {
             Job job = jobs.get(i);
             String marker = getJobMarker(i, size);
 
-            if (job.process.isAlive()) {
-                writeLine(out, formatJobLine(job, marker, "Running", job.commandString + " &"));
-            } else {
+            if (hasProcessExited(job.process)) {
                 job.process.waitFor();
                 writeLine(out, formatJobLine(job, marker, "Done", job.commandString));
+            } else {
+                writeLine(out, formatJobLine(job, marker, "Running", job.commandString + " &"));
+                remainingJobs.add(job);
             }
         }
+
+        jobs = remainingJobs;
     }
 
     public static void reapCompletedJobs(File stdoutRedirectFile, boolean stdoutAppend) throws Exception {
@@ -1055,19 +1065,18 @@ public class Main {
 
         for (int i = 0; i < jobs.size(); i++) {
             Job job = jobs.get(i);
-
             String marker = getJobMarker(i, size);
 
-            if (job.process.isAlive()) {
-                String line = formatJobLine(job, marker, "Running", job.commandString + " &");
-                printStdout(line, stdoutRedirectFile, stdoutAppend);
-
-                remainingJobs.add(job);
-            } else {
+            if (hasProcessExited(job.process)) {
                 job.process.waitFor();
 
                 String line = formatJobLine(job, marker, "Done", job.commandString);
                 printStdout(line, stdoutRedirectFile, stdoutAppend);
+            } else {
+                String line = formatJobLine(job, marker, "Running", job.commandString + " &");
+                printStdout(line, stdoutRedirectFile, stdoutAppend);
+
+                remainingJobs.add(job);
             }
         }
 
