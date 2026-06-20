@@ -177,6 +177,9 @@ public class Main {
             input.append(suffix);
             System.out.print(suffix);
             System.out.flush();
+        } else {
+            System.out.print('\u0007');
+            System.out.flush();
         }
     }
 
