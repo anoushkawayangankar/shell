@@ -23,21 +23,26 @@ public class Main {
         File stderrRedirectFile;
         boolean stdoutAppend;
         boolean stderrAppend;
+        boolean background;
 
         ParsedLine(
                 List<String> tokens,
                 File stdoutRedirectFile,
                 File stderrRedirectFile,
                 boolean stdoutAppend,
-                boolean stderrAppend
+                boolean stderrAppend,
+                boolean background
         ) {
             this.tokens = tokens;
             this.stdoutRedirectFile = stdoutRedirectFile;
             this.stderrRedirectFile = stderrRedirectFile;
             this.stdoutAppend = stdoutAppend;
             this.stderrAppend = stderrAppend;
+            this.background = background;
         }
     }
+
+    static int nextJobNumber = 1;
 
     public static boolean isBuiltin(String command) {
         return command.equals("echo")
@@ -162,6 +167,17 @@ public class Main {
                     }
                 }
 
+                else if (ch == '&') {
+                    if (tokenStarted) {
+                        tokens.add(new Token(current.toString(), tokenQuoted));
+                        current.setLength(0);
+                        tokenStarted = false;
+                        tokenQuoted = false;
+                    }
+
+                    tokens.add(new Token("&", false));
+                }
+
                 else {
                     current.append(ch);
                     tokenStarted = true;
@@ -187,7 +203,7 @@ public class Main {
     }
 
     public static ParsedLine handleRedirection(List<Token> parsedTokens, File currentDirectory) throws Exception {
-        List<String> commandTokens = new ArrayList<>();
+        List<Token> commandTokenObjects = new ArrayList<>();
 
         File stdoutRedirectFile = null;
         File stderrRedirectFile = null;
@@ -232,8 +248,25 @@ public class Main {
             }
 
             else {
-                commandTokens.add(text);
+                commandTokenObjects.add(token);
             }
+        }
+
+        boolean background = false;
+
+        if (!commandTokenObjects.isEmpty()) {
+            Token last = commandTokenObjects.get(commandTokenObjects.size() - 1);
+
+            if (!last.quoted && last.text.equals("&")) {
+                background = true;
+                commandTokenObjects.remove(commandTokenObjects.size() - 1);
+            }
+        }
+
+        List<String> commandTokens = new ArrayList<>();
+
+        for (Token token : commandTokenObjects) {
+            commandTokens.add(token.text);
         }
 
         return new ParsedLine(
@@ -241,7 +274,8 @@ public class Main {
                 stdoutRedirectFile,
                 stderrRedirectFile,
                 stdoutAppend,
-                stderrAppend
+                stderrAppend,
+                background
         );
     }
 
@@ -319,7 +353,8 @@ public class Main {
             File stdoutRedirectFile,
             File stderrRedirectFile,
             boolean stdoutAppend,
-            boolean stderrAppend
+            boolean stderrAppend,
+            boolean background
     ) throws Exception {
         String command = tokens.get(0);
 
@@ -352,7 +387,15 @@ public class Main {
         }
 
         Process process = processBuilder.start();
-        process.waitFor();
+
+        if (background) {
+            int jobNumber = nextJobNumber;
+            nextJobNumber++;
+
+            System.out.println("[" + jobNumber + "] " + process.pid());
+        } else {
+            process.waitFor();
+        }
     }
 
     public static File resolveCdPath(String path, File currentDirectory) throws Exception {
@@ -399,6 +442,7 @@ public class Main {
 
             boolean stdoutAppend = parsedLine.stdoutAppend;
             boolean stderrAppend = parsedLine.stderrAppend;
+            boolean background = parsedLine.background;
 
             if (tokens.isEmpty()) {
                 continue;
@@ -470,8 +514,7 @@ public class Main {
             }
 
             else if (command.equals("jobs")) {
-                // Empty implementation for this stage.
-                // When there are no background jobs, jobs should print nothing.
+                // Empty implementation for now.
             }
 
             else {
@@ -481,7 +524,8 @@ public class Main {
                         stdoutRedirectFile,
                         stderrRedirectFile,
                         stdoutAppend,
-                        stderrAppend
+                        stderrAppend,
+                        background
                 );
             }
         }
