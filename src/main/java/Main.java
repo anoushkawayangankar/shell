@@ -7,7 +7,6 @@ import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Scanner;
 import java.util.concurrent.TimeUnit;
 
 public class Main {
@@ -60,6 +59,8 @@ public class Main {
     }
 
     static List<Job> jobs = new ArrayList<>();
+    static boolean rawModeEnabled = false;
+    static String originalTerminalConfig = null;
 
     public static boolean isBuiltin(String command) {
         return command.equals("echo")
@@ -68,6 +69,115 @@ public class Main {
                 || command.equals("pwd")
                 || command.equals("cd")
                 || command.equals("jobs");
+    }
+
+    public static void enableRawMode() {
+        try {
+            Process getConfig = new ProcessBuilder("sh", "-c", "stty -g < /dev/tty").start();
+            originalTerminalConfig = new String(getConfig.getInputStream().readAllBytes()).trim();
+
+            if (getConfig.waitFor() == 0 && !originalTerminalConfig.isEmpty()) {
+                Process setRaw = new ProcessBuilder(
+                        "sh",
+                        "-c",
+                        "stty -echo -icanon min 1 time 0 < /dev/tty"
+                ).start();
+
+                if (setRaw.waitFor() == 0) {
+                    rawModeEnabled = true;
+                }
+            }
+        } catch (Exception ignored) {
+            rawModeEnabled = false;
+        }
+    }
+
+    public static void restoreTerminal() {
+        if (!rawModeEnabled || originalTerminalConfig == null) {
+            return;
+        }
+
+        try {
+            new ProcessBuilder(
+                    "sh",
+                    "-c",
+                    "stty " + originalTerminalConfig + " < /dev/tty"
+            ).start().waitFor();
+        } catch (Exception ignored) {
+        }
+    }
+
+    public static String readCommandLine() throws Exception {
+        StringBuilder input = new StringBuilder();
+
+        while (true) {
+            int value = System.in.read();
+
+            if (value == -1) {
+                return null;
+            }
+
+            char ch = (char) value;
+
+            if (ch == '\n' || ch == '\r') {
+                if (rawModeEnabled) {
+                    System.out.println();
+                    System.out.flush();
+                }
+
+                return input.toString();
+            }
+
+            else if (ch == '\t') {
+                handleAutocomplete(input);
+            }
+
+            else if (ch == 127 || ch == '\b') {
+                if (input.length() > 0) {
+                    input.deleteCharAt(input.length() - 1);
+
+                    if (rawModeEnabled) {
+                        System.out.print("\b \b");
+                        System.out.flush();
+                    }
+                }
+            }
+
+            else {
+                input.append(ch);
+
+                if (rawModeEnabled) {
+                    System.out.print(ch);
+                    System.out.flush();
+                }
+            }
+        }
+    }
+
+    public static void handleAutocomplete(StringBuilder input) {
+        String current = input.toString();
+
+        if (current.contains(" ")) {
+            return;
+        }
+
+        String[] completions = {"echo", "exit"};
+        List<String> matches = new ArrayList<>();
+
+        for (String command : completions) {
+            if (command.startsWith(current)) {
+                matches.add(command);
+            }
+        }
+
+        if (matches.size() == 1) {
+            String match = matches.get(0);
+            String suffix = match.substring(current.length()) + " ";
+
+            input.append(suffix);
+            System.out.print(suffix);
+            System.out.flush();
+        }
     }
 
     public static int getNextJobNumber() {
@@ -888,7 +998,8 @@ public class Main {
     }
 
     public static void main(String[] args) throws Exception {
-        Scanner sc = new Scanner(System.in);
+        enableRawMode();
+        Runtime.getRuntime().addShutdownHook(new Thread(Main::restoreTerminal));
 
         File currentDirectory = new File(System.getProperty("user.dir")).getCanonicalFile();
 
@@ -896,8 +1007,13 @@ public class Main {
             reapCompletedJobs(null, false);
 
             System.out.print("$ ");
+            System.out.flush();
 
-            String input = sc.nextLine();
+            String input = readCommandLine();
+
+            if (input == null) {
+                break;
+            }
 
             if (input.trim().isEmpty()) {
                 continue;
@@ -1014,6 +1130,6 @@ public class Main {
             }
         }
 
-        sc.close();
+        restoreTerminal();
     }
 }
