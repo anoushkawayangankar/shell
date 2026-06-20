@@ -429,7 +429,6 @@ public class Main {
 
     public static void reapCompletedJobs(File stdoutRedirectFile, boolean stdoutAppend) throws Exception {
         List<Job> remainingJobs = new ArrayList<>();
-
         int size = jobs.size();
 
         for (int i = 0; i < jobs.size(); i++) {
@@ -451,19 +450,19 @@ public class Main {
     }
 
     public static void printJobs(File stdoutRedirectFile, boolean stdoutAppend) throws Exception {
-        reapCompletedJobs(stdoutRedirectFile, stdoutAppend);
-
         int size = jobs.size();
 
         for (int i = 0; i < jobs.size(); i++) {
             Job job = jobs.get(i);
 
-            String marker = getJobMarker(i, size);
-            String paddedStatus = String.format("%-24s", "Running");
+            if (job.process.isAlive()) {
+                String marker = getJobMarker(i, size);
+                String paddedStatus = String.format("%-24s", "Running");
 
-            String line = "[" + job.jobNumber + "]" + marker + "  " + paddedStatus + job.commandString + " &";
+                String line = "[" + job.jobNumber + "]" + marker + "  " + paddedStatus + job.commandString + " &";
 
-            printStdout(line, stdoutRedirectFile, stdoutAppend);
+                printStdout(line, stdoutRedirectFile, stdoutAppend);
+            }
         }
     }
 
