@@ -62,11 +62,12 @@ public class Main {
     }
 
     static List<Job> jobs = new ArrayList<>();
+
     static boolean rawModeEnabled = false;
     static String originalTerminalConfig = null;
 
-    static String lastTabPrefix = "";
-    static int tabPressCount = 0;
+    static String lastCompletionPrefix = "";
+    static boolean waitingForSecondTab = false;
 
     public static boolean isBuiltin(String command) {
         return command.equals("echo")
@@ -126,11 +127,11 @@ public class Main {
             char ch = (char) value;
 
             if (ch == '\n' || ch == '\r') {
-                lastTabPrefix = "";
-                tabPressCount = 0;
+                waitingForSecondTab = false;
+                lastCompletionPrefix = "";
 
                 if (rawModeEnabled) {
-                    System.out.println();
+                    System.out.print("\r\n");
                     System.out.flush();
                 }
 
@@ -142,8 +143,8 @@ public class Main {
             }
 
             else if (ch == 127 || ch == '\b') {
-                lastTabPrefix = "";
-                tabPressCount = 0;
+                waitingForSecondTab = false;
+                lastCompletionPrefix = "";
 
                 if (input.length() > 0) {
                     input.deleteCharAt(input.length() - 1);
@@ -156,8 +157,8 @@ public class Main {
             }
 
             else {
-                lastTabPrefix = "";
-                tabPressCount = 0;
+                waitingForSecondTab = false;
+                lastCompletionPrefix = "";
 
                 input.append(ch);
 
@@ -219,65 +220,61 @@ public class Main {
         return matches;
     }
 
+    public static void ringBell() {
+        System.out.print('\u0007');
+        System.out.flush();
+    }
+
     public static void handleAutocomplete(StringBuilder input) {
         String current = input.toString();
 
         if (current.contains(" ")) {
-            System.out.print('\u0007');
-            System.out.flush();
+            ringBell();
+            waitingForSecondTab = false;
+            lastCompletionPrefix = "";
             return;
         }
 
         List<String> matches = getAutocompleteMatches(current);
 
-        if (matches.size() == 0) {
-            lastTabPrefix = "";
-            tabPressCount = 0;
-
-            System.out.print('\u0007');
-            System.out.flush();
+        if (matches.isEmpty()) {
+            ringBell();
+            waitingForSecondTab = false;
+            lastCompletionPrefix = "";
             return;
         }
 
         if (matches.size() == 1) {
-            lastTabPrefix = "";
-            tabPressCount = 0;
-
             String match = matches.get(0);
             String suffix = match.substring(current.length()) + " ";
 
             input.append(suffix);
             System.out.print(suffix);
             System.out.flush();
+
+            waitingForSecondTab = false;
+            lastCompletionPrefix = "";
             return;
         }
 
-        if (current.equals(lastTabPrefix)) {
-            tabPressCount++;
-        } else {
-            lastTabPrefix = current;
-            tabPressCount = 1;
-        }
-
-        if (tabPressCount == 1) {
-            System.out.print('\u0007');
-            System.out.flush();
+        if (!waitingForSecondTab || !current.equals(lastCompletionPrefix)) {
+            ringBell();
+            waitingForSecondTab = true;
+            lastCompletionPrefix = current;
             return;
         }
 
-        System.out.println();
+        String line = String.join("  ", matches);
 
-        for (int i = 0; i < matches.size(); i++) {
-            if (i > 0) {
-                System.out.print("  ");
-            }
-            System.out.print(matches.get(i));
-        }
-
-        System.out.println();
+        System.out.print("\r\n");
+        System.out.print(line);
+        System.out.print("\r\n");
         System.out.print("$ ");
         System.out.print(input.toString());
         System.out.flush();
+
+        waitingForSecondTab = false;
+        lastCompletionPrefix = "";
     }
 
     public static int getNextJobNumber() {
