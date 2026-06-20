@@ -42,7 +42,20 @@ public class Main {
         }
     }
 
+    static class Job {
+        int jobNumber;
+        Process process;
+        String commandString;
+
+        Job(int jobNumber, Process process, String commandString) {
+            this.jobNumber = jobNumber;
+            this.process = process;
+            this.commandString = commandString;
+        }
+    }
+
     static int nextJobNumber = 1;
+    static List<Job> jobs = new ArrayList<>();
 
     public static boolean isBuiltin(String command) {
         return command.equals("echo")
@@ -392,9 +405,26 @@ public class Main {
             int jobNumber = nextJobNumber;
             nextJobNumber++;
 
+            String commandString = String.join(" ", tokens) + " &";
+
+            jobs.add(new Job(jobNumber, process, commandString));
+
             System.out.println("[" + jobNumber + "] " + process.pid());
         } else {
             process.waitFor();
+        }
+    }
+
+    public static void printJobs(File stdoutRedirectFile, boolean stdoutAppend) throws Exception {
+        for (Job job : jobs) {
+            if (job.process.isAlive()) {
+                String status = "Running";
+                String paddedStatus = String.format("%-24s", status);
+
+                String line = "[" + job.jobNumber + "]+  " + paddedStatus + job.commandString;
+
+                printStdout(line, stdoutRedirectFile, stdoutAppend);
+            }
         }
     }
 
@@ -514,7 +544,7 @@ public class Main {
             }
 
             else if (command.equals("jobs")) {
-                // Empty implementation for now.
+                printJobs(stdoutRedirectFile, stdoutAppend);
             }
 
             else {
